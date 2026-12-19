@@ -12,7 +12,7 @@
 <canvas id="game" aria-label="Трёхмерная тропа над пропастью"></canvas>
 <div class="fall-vignette" id="vignette"></div>
 <div class="hud">
- <div class="top"><div class="panel"><div class="logo">CLIFF DASH <span class="game-version" aria-label="Версия 1.0.1">v1.0.1</span></div><div class="meter" id="meter">0 / 150 м</div><div class="track"><i id="progress"></i></div></div><div class="topright"><button class="icon" id="sound" aria-label="Звук включен" title="Звук">♪</button><button class="icon" id="pause" aria-label="Пауза" title="Пауза">Ⅱ</button></div></div>
+ <div class="top"><div class="panel"><div class="logo">CLIFF DASH <span class="game-version" aria-label="Версия 1.1.0">v1.1.0</span></div><div class="meter" id="meter">0 / 150 м</div><div class="track"><i id="progress"></i></div></div><div class="topright"><button class="icon" id="sound" aria-label="Звук включен" title="Звук" aria-pressed="true">♪</button><button class="icon" id="pause" aria-label="Пауза" title="Пауза">Ⅱ</button></div></div>
  <div class="notice" id="notice"></div>
  <div class="bottom status" id="controls"><div class="directions" aria-label="Управление"><button class="dir up" data-key="up" aria-label="Вперёд">▲</button><button class="dir left" data-key="left" aria-label="Влево">◀</button><button class="dir down" data-key="down" aria-label="Назад">▼</button><button class="dir right" data-key="right" aria-label="Вправо">▶</button></div><div class="help">WASD / стрелки · Shift — спринт</div><button class="run" data-key="sprint">БЕГ ⚡</button></div>
 </div>
@@ -25,7 +25,7 @@ const canvas=$('game'),ctx=canvas.getContext('2d');
 if(!ctx){$('boot-message').textContent='Этот просмотр не поддерживает игровую графику. Открой игру в браузере.';return;}
 const LENGTH=150, WIDTH=4.4, R=.23;
 const keys=new Set(), pointers=new Map();
-let W=1,H=1,DPR=1, focal=1, state='menu', t=0, x=2.25,z=2,y=0,vy=0,walk=0,camX=2.2,camZ=-5.4,camY=4.8, tip='',tipTimer=0, mute=false,last=performance.now(),best=0, audio=null, prevPush=false;
+let W=1,H=1,DPR=1, focal=1, state='menu', t=0, x=2.25,z=2,y=0,vy=0,walk=0,camX=2.2,camZ=-5.4,camY=4.8, tip='',tipTimer=0, mute=false,last=performance.now(),best=0, audio=null, masterSound=null, prevPush=false;
 try{best=Number(localStorage.getItem('cliff-dash-best')||0)}catch{}
 const blocks=Array.from({length:15},(_,i)=>({z:10+i*9.1,len:2.5+(i%3)*.25,phase:(i*1.17+.28)%3,depth:4.85+(i%3)*.13}));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -34,7 +34,89 @@ const rand=n=>{const a=Math.sin(n*127.1+311.7)*43758.5453;return a-Math.floor(a)
 function blockAt(b,time){let u=((time+b.phase)%3+3)%3;let amount=0;if(u>=.7&&u<1.17)amount=ease((u-.7)/.47);else if(u>=1.17&&u<1.82)amount=1;else if(u>=1.82&&u<2.35)amount=1-ease((u-1.82)/.53);return {u,amount,front:WIDTH-b.depth*amount,warning:u<.7};}
 function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);focal=Math.min(W*.96,H*1.04);}
 addEventListener('resize',resize);resize();
-function beep(freq=200,duration=.12,type='triangle'){if(mute)return;try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume().catch(()=>{});let o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(.065,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+duration);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+duration);}catch{}}
+// Original cartoon sound effects, synthesized locally with Web Audio.
+// Unlock from a click/touch, keep one reusable audio context and one mute bus.
+const sounding=new Set();
+function unlockSound(){
+ if(mute)return false;
+ try{
+  if(!audio){
+   const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return false;
+   audio=new Audio();masterSound=audio.createGain();
+   masterSound.gain.value=.78;masterSound.connect(audio.destination);
+  }
+  if(audio.state==='suspended'||audio.state==='interrupted')audio.resume().catch(()=>{});
+  return audio.state!=='closed';
+ }catch{return false;}
+}
+function stopSounds(){
+ if(!audio)return;
+ const now=audio.currentTime;
+ for(const o of sounding){try{o.stop(now)}catch{}}
+ sounding.clear();
+}
+function setAudioMute(){
+ if(!masterSound||!audio)return;
+ const g=masterSound.gain,now=audio.currentTime;
+ try{g.cancelScheduledValues(now);g.setTargetAtTime(mute?0:.78,now,.012)}catch{g.value=mute?0:.78}
+ if(mute)stopSounds();
+}
+function tone(at,duration,points,type='sine',volume=.1,attack=.012){
+ const o=audio.createOscillator(),g=audio.createGain(),end=at+duration;
+ o.type=type;
+ o.frequency.setValueAtTime(points[0][1],at);
+ for(let i=1;i<points.length;i++)o.frequency.exponentialRampToValueAtTime(points[i][1],at+points[i][0]);
+ g.gain.setValueAtTime(.0001,at);
+ g.gain.linearRampToValueAtTime(volume,at+Math.min(attack,duration*.3));
+ g.gain.linearRampToValueAtTime(volume*.74,at+duration*.48);
+ g.gain.exponentialRampToValueAtTime(.0001,end);
+ o.connect(g);g.connect(masterSound);
+ sounding.add(o);
+ o.onended=()=>{sounding.delete(o);try{o.disconnect();g.disconnect()}catch{}};
+ o.start(at);o.stop(end+.015);
+}
+function playSound(kind){
+ if(mute||!audio||!masterSound)return;
+ // Don't queue effects during an OS interruption. The first gesture may still
+ // be resuming the context, so allow its short start/enable cue.
+ if(audio.state!=='running'&&kind!=='start'&&kind!=='enable')return;
+ try{
+  const at=audio.currentTime+.008;
+  const note=(delay,duration,points,type,volume,attack)=>tone(at+delay,duration,points,type,volume,attack);
+  switch(kind){
+   case 'start':
+    note(0,.15,[[0,310],[.075,480],[.15,555]],'triangle',.11);
+    note(.12,.22,[[0,525],[.11,785],[.22,660]],'sine',.10);break;
+   case 'enable':
+    note(0,.16,[[0,480],[.09,710],[.16,610]],'triangle',.09);break;
+   case 'bump':
+    // A hollow, springy BOING instead of a harsh collision beep.
+    note(0,.29,[[0,125],[.055,385],[.11,172],[.18,255],[.29,98]],'triangle',.15);
+    note(.018,.19,[[0,435],[.055,170],[.19,86]],'sine',.08);break;
+   case 'fall': {
+    // Comical yelp, then a long warbling "wheeeee" that falls with the hero.
+    const d=1.08,curve=[[0,430],[.07,905],[.13,1120]];
+    for(let i=1;i<=19;i++){
+     const progress=i/19, time=.13+(d-.13)*progress;
+     const hz=1120*Math.pow(125/1120,progress)*(i%2===0?1.075:.925);
+     curve.push([time,hz]);
+    }
+    note(0,d,curve,'triangle',.14,.035);
+    note(.035,d-.035,curve.filter(p=>p[0]>=.07).map((p,i)=>[i===0?0:p[0]-.035,p[1]*1.98]),'sine',.036,.025);
+    break;
+   }
+   case 'lose':
+    // Soft "plop", followed by a tiny comic descending wah-wah.
+    note(0,.22,[[0,270],[.06,78],[.22,48]],'sine',.16);
+    note(.12,.22,[[0,335],[.09,260],[.22,215]],'triangle',.075);
+    note(.32,.33,[[0,265],[.12,180],[.33,120]],'triangle',.075);break;
+   case 'win':
+    // A short original ascending victory flourish.
+    [392,494,587,784].forEach((hz,i)=>note(i*.12,.2,[[0,hz],[.2,hz]],'triangle',.105));
+    note(.48,.37,[[0,988],[.1,1047],[.37,1047]],'sine',.12);break;
+  }
+ }catch(e){if(typeof console!=='undefined')console.warn('Sound effect unavailable:',e);}
+}
 function clearInput(){keys.clear();for(const el of document.querySelectorAll('[data-key]'))el.classList.remove('on');pointers.clear();}
 const map={ArrowUp:'up',w:'up',W:'up',ArrowDown:'down',s:'down',S:'down',ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right',Shift:'sprint'};
 addEventListener('keydown',e=>{if(map[e.key]){e.preventDefault();if(state==='play')keys.add(map[e.key]);}else if(e.key==='Escape'){e.preventDefault();if(state==='play')pauseGame();else if(state==='pause')resume();}});
@@ -47,17 +129,17 @@ for(const el of document.querySelectorAll('[data-key]')){
 }
 const pressed=k=>keys.has(k)||Array.from(pointers.values()).includes(k);
 function setState(s){state=s;document.body.dataset.state=s;$('controls').classList.toggle('active',s==='play');$('pause').disabled=s!=='play';}
-function begin(){clearInput();last=performance.now();t=0;x=2.25;z=2;y=0;vy=0;camX=2.2;camZ=z-7.4;camY=4.8;walk=0;tipTimer=0;prevPush=false;$('overlay').hidden=true;$('vignette').classList.remove('on');setState('play');beep(540,.1);}
-function resume(){clearInput();last=performance.now();$('overlay').hidden=true;setState('play');}
-function pauseGame(){clearInput();setState('pause');show('Пауза','Готов продолжить?','Продолжить',false,true);}
+function begin(){clearInput();last=performance.now();t=0;x=2.25;z=2;y=0;vy=0;camX=2.2;camZ=z-7.4;camY=4.8;walk=0;tipTimer=0;prevPush=false;$('overlay').hidden=true;$('vignette').classList.remove('on');setState('play');stopSounds();if(unlockSound()){setAudioMute();playSound('start');}}
+function resume(){clearInput();last=performance.now();$('overlay').hidden=true;setState('play');unlockSound();}
+function pauseGame(){clearInput();stopSounds();setState('pause');show('Пауза','Готов продолжить?','Продолжить',false,true);}
 function show(title,description,button,rules=false,restart=false){$('heading').textContent=title;$('description').textContent=description;$('start').textContent=button;$('rules').hidden=!rules;$('rules').style.display=rules?'':'none';$('restart').hidden=!restart;$('notes').hidden=!rules;$('overlay').hidden=false;}
 function startGame(){if(state==='play'||state==='fall')return;if(state==='pause')resume();else begin();}
 $('start').addEventListener('click',startGame);
 $('start').addEventListener('pointerup',e=>{if(e.pointerType==='touch'||e.pointerType==='pen'){e.preventDefault();startGame();}});
 $('restart').addEventListener('click',begin);$('pause').addEventListener('click',()=>{if(state==='play')pauseGame()});
-$('sound').addEventListener('click',()=>{mute=!mute;$('sound').textContent=mute?'♪̸':'♪';$('sound').setAttribute('aria-label',mute?'Звук выключен':'Звук включен');if(!mute)beep(450,.08)});
-function end(won){clearInput();const score=won?LENGTH:Math.max(0,Math.floor((z-2)/(LENGTH-2)*LENGTH));best=Math.max(best,score);try{localStorage.setItem('cliff-dash-best',best)}catch{}setState(won?'won':'lost');if(won){beep(690,.4);show('Ты победил!','Ты прошёл всю тропу и добрался до безопасной площадки!','Играть снова');}else{beep(100,.45,'sine');show('В пропасть!','Ты прошёл '+score+' из '+LENGTH+' м. Рекорд: '+best+' м. Попробуй ещё раз!','Попробовать снова');}}
-function fall(){if(state!=='play')return;clearInput();vy=-1.2;setState('fall');$('vignette').classList.add('on');beep(135,.35,'sine');}
+$('sound').addEventListener('click',()=>{mute=!mute;$('sound').textContent=mute?'♪̸':'♪';$('sound').setAttribute('aria-label',mute?'Звук выключен':'Звук включен');$('sound').setAttribute('aria-pressed',String(!mute));if(mute)setAudioMute();else if(unlockSound()){setAudioMute();playSound('enable')}});
+function end(won){clearInput();const score=won?LENGTH:Math.max(0,Math.floor((z-2)/(LENGTH-2)*LENGTH));best=Math.max(best,score);try{localStorage.setItem('cliff-dash-best',best)}catch{}setState(won?'won':'lost');if(won){playSound('win');show('Ты победил!','Ты прошёл всю тропу и добрался до безопасной площадки!','Играть снова');}else{playSound('lose');show('В пропасть!','Ты прошёл '+score+' из '+LENGTH+' м. Рекорд: '+best+' м. Попробуй ещё раз!','Попробовать снова');}}
+function fall(){if(state!=='play')return;clearInput();vy=-1.2;setState('fall');$('vignette').classList.add('on');playSound('fall');}
 function step(dt){
  if(state==='fall'){vy-=17*dt;y+=vy*dt;x-=.5*dt;if(y<-11)end(false);return}
  if(state!=='play')return;
@@ -70,7 +152,7 @@ function step(dt){
  // A piston occupies the whole section from its moving face to the fixed wall.
  if(z+R>b.z&&z-R<b.z+b.len&&q.amount>.005&&x+R>q.front){x=q.front-R;pushed=true;}
  }
- if(pushed&&!prevPush){beep(95,.16,'square');tip='СТЕНА ТОЛКАЕТ!';tipTimer=.75;}prevPush=pushed;
+ if(pushed&&!prevPush){playSound('bump');tip='СТЕНА ТОЛКАЕТ!';tipTimer=.75;}prevPush=pushed;
  if(tipTimer>0)tipTimer-=dt;
  if(x<-.06){fall();return}
  if(z>=LENGTH){end(true);return}
