@@ -25,16 +25,16 @@ class AudioContextMock{
  createOscillator(){const o={frequency:new AudioParamMock(),connect(){},disconnect(){},start(at){this.startAt=at},stop(at){if(this.stopAt===undefined)this.stopAt=at;}};voices.push(o);return o;}
  resume(){this.state='running';return Promise.resolve();}
 }
-const context={document,innerWidth:1280,innerHeight:800,devicePixelRatio:1,localStorage:{getItem(){return '0'},setItem(){}},window:{AudioContext:AudioContextMock},performance:{now:()=>time},requestAnimationFrame:fn=>raf.push(fn),addEventListener:(k,v)=>listeners[k]=v,Math,console};
+const context={document,innerWidth:1280,innerHeight:800,devicePixelRatio:1,localStorage:{getItem(){return '0'},setItem(){}},window:{AudioContext:AudioContextMock},navigator:{userAgent:'Test Desktop',audioSession:{type:'auto'}},performance:{now:()=>time},requestAnimationFrame:fn=>raf.push(fn),addEventListener:(k,v)=>listeners[k]=v,Math,console};
 vm.runInNewContext(code,context);
 function advance(seconds){for(let i=0;i<Math.round(seconds*60);i++){time+=1000/60;raf.shift()(time)}}
 function key(k,down=true){listeners[down?'keydown':'keyup']({key:k,preventDefault(){}})}
 function state(){return document.body.dataset.state}
 function pos(){return Number(document.body.dataset.distance)}
 advance(.1);assert.equal(state(),'menu');assert.equal(elem('start').disabled,false);
-elem('start').handlers.pointerup({pointerType:'touch',preventDefault(){}});
+elem('start').handlers.touchend({preventDefault(){}});
 elem('start').click();advance(.1);assert.equal(state(),'play');assert.equal(elem('overlay').hidden,true);
-listeners.blur();assert.equal(state(),'play');assert.equal(audioContexts,1);assert.equal(voices.length,2);console.log('PASS: touch start, duplicate click, focus change and single audio context');
+listeners.blur();assert.equal(state(),'play');assert.equal(audioContexts,1);assert.equal(voices.length,2);assert.equal(context.navigator.audioSession.type,'playback');console.log('PASS: touch start, duplicate click, focus change and single audio context');
 const beforeFall=voices.length;
 key('ArrowLeft');advance(.8);key('ArrowLeft',false);assert.equal(state(),'fall');
 assert.equal(voices.length-beforeFall,2,'falling whistle has two voices');
@@ -60,7 +60,7 @@ for(let i=0;i<15;i++){
  key('Shift');key('ArrowUp');while(pos()<bz+len+.5){advance(1/60);elapsed+=1/60;assert.equal(state(),'play','cross '+i)}key('ArrowUp',false);key('Shift',false);
 }
 key('ArrowUp');key('Shift');while(state()==='play'){advance(1/60);elapsed+=1/60;if(elapsed>120)throw Error('timeout')}assert.equal(state(),'won');assert.deepEqual(voices.slice(-5).map(o=>o.frequency.events[0][1]),[392,494,587,784,988]);console.log('PASS: all 15 pistons can be crossed, finish reached and victory flourish plays');
-elem('start').click();elem('sound').click();assert.equal(gains[0].gain.value,0);
+elem('start').click();elem('sound').click();assert.equal(gains[0].gain.value,0);assert.equal(context.navigator.audioSession.type,'auto');
 const beforeMuted=voices.length;key('ArrowLeft');advance(.8);key('ArrowLeft',false);advance(2);assert.equal(state(),'lost');assert.equal(voices.length,beforeMuted,'all effects suppressed while muted');
-elem('sound').click();assert.equal(gains[0].gain.value,.78);assert.equal(voices.length,beforeMuted+1,'unmute preview cue');assert.equal(audioContexts,1);
+elem('sound').click();assert.equal(gains[0].gain.value,.78);assert.equal(context.navigator.audioSession.type,'playback');assert.equal(voices.length,beforeMuted+1,'unmute preview cue');assert.equal(audioContexts,1);
 console.log('PASS: mute silences every effect, unmute restores sound without creating another context');

@@ -1,6 +1,6 @@
 # Cliff Dash — Над пропастью
 
-**Version:** 1.1.0
+**Version:** 1.1.1
 
 A dependency-free original 3D-perspective cliff escape game. A narrow ledge lies between a ravine and a wall of stone pistons. Each piston has a three-second cycle. Orange warns of imminent extension. Contact moves the climber sideways; crossing the cliff edge causes a fall and ends the run. Reach the finish at 150 m.
 
@@ -11,10 +11,12 @@ Open `dist/index.html` in a browser, or serve `dist/` with any static HTTP serve
 - Shift: sprint
 - Touch: directional buttons + sprint
 - Esc / pause button: pause
-- Original, synthesized cartoon sounds: start, bumper impact, falling whistle, comic landing, and victory. Toggle all sounds with the music-note button. Best distance is stored locally.
+- Original, synthesized cartoon sounds: start, bumper impact, falling whistle, comic landing, and victory. Toggle all sounds with the music-note button. iOS uses a native MP3 sprite and the playback AudioSession category where supported. Other browsers normally use Web Audio; the alternate media path is available as `?audio=native`. Best distance is stored locally.
 
 ## Deploy
 Netlify: GitHub production branch `main`; no build command required; publish directory `dist/` via `netlify.toml`.
 
 ## Test
-Run `node tests/game.test.cjs` to simulate movement, falling, piston collision, pause/restart, controls and winning.
+Run `node tests/game.test.cjs` to simulate movement, falling, piston collision, pause/restart, controls and winning; run `node tests/ios-audio.test.cjs` to simulate iOS media activation, playback, muting and recovery.
+
+The locally generated MP3 is committed; regenerate it with `python3 scripts/generate-sounds.py` (requires ffmpeg).
