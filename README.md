@@ -1,5 +1,7 @@
 # Cliff Dash — Над пропастью
 
+**Source repository:** https://github.com/JaM-Quests/cliff-dash
+
 **Version:** 1.1.2
 
 A dependency-free original 3D-perspective cliff escape game. A narrow ledge lies between a ravine and a wall of stone pistons. Each piston has a three-second cycle. Orange warns of imminent extension. Contact moves the climber sideways; crossing the cliff edge causes a fall and ends the run. Reach the finish at 150 m.
